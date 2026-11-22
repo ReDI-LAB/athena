@@ -175,8 +175,10 @@ async def calculate_estimation(
         plz_list = get_postal_codes_for_district(district)
         if plz_list:
             loc_stmt = loc_stmt.where(RepairLocation.postal_code.in_(plz_list))
-    elif postal_code:
+    elif isinstance(postal_code, str) and postal_code:
         loc_stmt = loc_stmt.where(RepairLocation.postal_code.like(f"{postal_code[:2]}%"))
+    # elif postal_code:
+    #     loc_stmt = loc_stmt.where(RepairLocation.postal_code.like(f"{postal_code[:2]}%"))
 
     loc_stmt = loc_stmt.limit(5)
     loc_result = await db.execute(loc_stmt)
