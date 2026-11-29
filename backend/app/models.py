@@ -36,3 +36,22 @@ class ProductImpactBenchmark(Base):
     product_type = Column(String, nullable=False)   # "jeans", "laptop"
     avg_weight_kg = Column(Float, nullable=False)   # Müllersparnis (z. B. 0.8 kg)
     co2e_kg = Column(Float, nullable=False)         # CO2-Ersparnis (z. B. 23.4 kg)
+
+class CatalogTerm(Base):
+    __tablename__ = "catalog_terms"
+
+    id = Column(Integer, primary_key=True, index=True)
+    term_type = Column(String, index=True, nullable=False)  # "category", "product_type", "repair_type"
+    key = Column(String, index=True, nullable=False)        # Technischer Key, z.B. "coffee_machine"
+    parent_key = Column(String, index=True, nullable=True)  # z.B. "household" für coffee_machine
+    label_en = Column(String, nullable=False)               # z.B. "Coffee Machine"
+    label_de = Column(String, nullable=False)               # z.B. "Kaffeemaschine"
+    keywords = Column(String, nullable=False)               # Kommagetrennte Synonyme DE + EN: "coffee machine,kaffeemaschine,espresso"
+
+
+class MunichDistrict(Base):
+    __tablename__ = "munich_districts"
+
+    id = Column(Integer, primary_key=True, index=True)
+    name = Column(String, unique=True, index=True, nullable=False) # z.B. "Altstadt-Lehel"
+    postal_codes = Column(String, nullable=False)                  # z.B. "80331,80333,80335,80538,80539"

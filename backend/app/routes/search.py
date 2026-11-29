@@ -1,136 +1,130 @@
 import re
-from typing import Optional, Dict, List
-from fastapi import APIRouter, Depends, Query
+from typing import Optional
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
+from rapidfuzz import fuzz
+from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
-from thefuzz import fuzz
 
 from app.database import get_db
+from app.models import CatalogTerm, MunichDistrict
 from app.routes.estimations import calculate_estimation
-from app.routes.estimations import EstimationResponse
-
-from app.districts import detect_district_from_text
 
 router = APIRouter(prefix="/search", tags=["Search"])
 
-# Wörterbücher mit kanonischen Werten und ihren Synonymen/Übersetzungen
-CATEGORY_ALIASES: Dict[str, List[str]] = {
-    "electronics": ["electronic", "electronics", "elektronik", "gerät", "device", "gadget"],
-    "textiles": ["textile", "textiles", "kleidung", "clothes", "clothing", "stoff", "fabric"],
-}
 
-PRODUCT_ALIASES: Dict[str, List[str]] = {
-    "smartphone": ["phone", "smartphone", "handy", "iphone", "galaxy", "mobiltelefon", "cellphone"],
-    "laptop": ["laptop", "notebook", "macbook", "computer", "pc"],
-    "tablet": ["tablet", "ipad"],
-    "backpack": ["backpack", "rucksack", "tasche", "bag"],
-    "jeans": ["jeans", "hose", "pants", "trousers", "denim"],
-    "jacket": ["jacket", "jacke", "mantel", "coat", "anorak"],
-}
-
-REPAIR_ALIASES: Dict[str, List[str]] = {
-    "display": ["screen", "display", "glas", "glass", "touchscreen", "bildschirm", "scheibe"],
-    "battery": ["battery", "akku", "batterie", "power", "charging", "laden"],
-    "zipper": ["zipper", "reißverschluss", "zip", "zipp"],
-    "seam": ["seam", "naht", "torn", "gerissen", "hole", "loch", "flicken"],
-}
-
-# Mindest-Ähnlichkeit (Score von 0 bis 100)
-# 80 fängt Tippfehler wie 'brocken' -> 'broken' oder 'fon' -> 'phone' ab,
-# verhindert aber falsche Treffer bei kurzen Wörtern.
-FUZZY_THRESHOLD = 80
-
-
-def match_with_fuzzy(tokens: List[str], alias_map: Dict[str, List[str]]) -> Optional[str]:
-    """
-    Vergleicht jedes Token des Nutzers gegen die hinterlegten Aliase.
-    Gibt den kanonischen Schlüssel zurück, sobald die Ähnlichkeit >= FUZZY_THRESHOLD ist.
-    """
-    for token in tokens:
-        # Sehr kurze Wörter überspringen, um False Positives zu vermeiden (z. B. "is", "my", "to")
-        if len(token) < 3:
-            continue
-
-        for canonical, aliases in alias_map.items():
-            for alias in aliases:
-                # Exakter Treffer (schnell)
-                if token == alias:
-                    return canonical
-                
-                # Bei Wörtern ab 4 Zeichen Tippfehler-Toleranz anwenden
-                if len(token) >= 4 and len(alias) >= 4:
-                    score = fuzz.ratio(token, alias)
-                    if score >= FUZZY_THRESHOLD:
-                        return canonical
-                        
-    return None
-
-
-class ParsedSearchQuery(BaseModel):
+class ParsedQueryResponse(BaseModel):
     raw_query: str
     detected_category: Optional[str] = None
     detected_product_type: Optional[str] = None
     detected_repair_type: Optional[str] = None
     detected_district: Optional[str] = None
+    detected_postal_code: Optional[str] = None
+    confidence: str
 
 
-def parse_free_text_fuzzy(text: str) -> ParsedSearchQuery:
-    # 1. Bereinigen & Tokenisieren
-    cleaned = text.lower()
-    
-    # PLZ erkennen (5-stellig, beginnt typischerweise mit 8 in München)
-    # plz_match = re.search(r"\b(8\d{4}|\d{5})\b", cleaned)
-    # detected_plz = plz_match.group(1) if plz_match else None
+def _match_best_term(text: str, words: list[str], terms: list[CatalogTerm], threshold: int = 80) -> Optional[CatalogTerm]:
+    best_term = None
+    best_score = 0
 
-    # Satz in einzelne Wörter ohne Sonderzeichen zerlegen
-    tokens = re.findall(r"\b\w+\b", cleaned)
+    for term in terms:
+        kw_list = [k.strip().lower() for k in term.keywords.split(",") if k.strip()]
+        for kw in kw_list:
+            # Direkter Substring-Treffer (ideal für Mehrwort-Begriffe wie "coffee machine")
+            if kw in text:
+                score = 100
+            else:
+                # Fuzzy-Match gegen einzelne Wörter des User-Inputs
+                score = max((fuzz.ratio(kw, w) for w in words if len(w) >= 3), default=0)
 
-    # 2. Entitäten mit Tippfehlertoleranz ermitteln
-    detected_repair = match_with_fuzzy(tokens, REPAIR_ALIASES)
-    detected_product = match_with_fuzzy(tokens, PRODUCT_ALIASES)
-    detected_category = match_with_fuzzy(tokens, CATEGORY_ALIASES)
-    detected_district = detect_district_from_text(tokens, cleaned)
+            if score >= threshold and score > best_score:
+                best_score = score
+                best_term = term
 
-    # 3. Falls Kategorie nicht explizit genannt wurde: aus Produkt ableiten
-    if not detected_category and detected_product:
-        if detected_product in ["smartphone", "laptop", "tablet"]:
-            detected_category = "electronics"
-        elif detected_product in ["backpack", "jeans", "jacket"]:
-            detected_category = "textiles"
+    return best_term
 
-    return ParsedSearchQuery(
-        raw_query=text,
-        detected_category=detected_category,
-        detected_product_type=detected_product,
-        detected_repair_type=detected_repair,
-        detected_district=detected_district
+
+async def parse_query_from_db(q: str, db: AsyncSession) -> ParsedQueryResponse:
+    text = q.strip().lower()
+    words = re.findall(r"[a-zäöüß0-9-]+", text)
+
+    all_terms = (await db.execute(select(CatalogTerm))).scalars().all()
+    categories = [t for t in all_terms if t.term_type == "category"]
+    products = [t for t in all_terms if t.term_type == "product_type"]
+    repairs = [t for t in all_terms if t.term_type == "repair_type"]
+
+    matched_product = _match_best_term(text, words, products, threshold=78)
+    matched_repair = _match_best_term(text, words, repairs, threshold=78)
+    matched_category = _match_best_term(text, words, categories, threshold=82)
+
+    # Wenn ein Produkt gefunden wurde, übernehme automatisch dessen Kategorie
+    final_category = (
+        matched_product.parent_key
+        if matched_product and matched_product.parent_key
+        else (matched_category.key if matched_category else None)
+    )
+
+    # 5-stellige Münchner PLZ erkennen (z.B. 80333)
+    plz_match = re.search(r"\b(8[01]\d{3})\b", text)
+    detected_plz = plz_match.group(1) if plz_match else None
+
+    # Münchner Stadtteil aus DB erkennen
+    districts = (await db.execute(select(MunichDistrict))).scalars().all()
+    detected_district = None
+    best_dist_score = 0
+    for d in districts:
+        d_lower = d.name.lower()
+        if d_lower in text:
+            detected_district = d.name
+            break
+        for part in re.split(r"[- ]", d_lower):
+            if len(part) >= 5:
+                score = max((fuzz.ratio(part, w) for w in words if len(w) >= 5), default=0)
+                if score >= 82 and score > best_dist_score:
+                    best_dist_score = score
+                    detected_district = d.name
+
+    confidence = "high" if (matched_product and matched_repair) else ("medium" if (matched_product or matched_repair) else "low")
+
+    return ParsedQueryResponse(
+        raw_query=q,
+        detected_category=final_category,
+        detected_product_type=matched_product.key if matched_product else None,
+        detected_repair_type=matched_repair.key if matched_repair else None,
+        detected_district=detected_district,
+        detected_postal_code=detected_plz,
+        confidence=confidence,
     )
 
 
-@router.get("/parse", response_model=ParsedSearchQuery)
-async def parse_query_only(q: str = Query(..., description="Freitext z. B. 'my fone scrin is brocken 80333'")):
-    """Analysiert den Text und gibt die erkannten Dropdown-Werte zurück."""
-    return parse_free_text_fuzzy(q)
-
-
-@router.get("/estimate", response_model=EstimationResponse)
-async def search_and_estimate(
-    q: str = Query(..., description="Freitext-Suche mit Schätzungsergebnis"),
-    db: AsyncSession = Depends(get_db)
+@router.get("/parse", response_model=ParsedQueryResponse)
+async def parse_search_query(
+    q: str = Query(..., min_length=2),
+    db: AsyncSession = Depends(get_db),
 ):
-    """Parst die Eingabe und berechnet direkt die Schätzung inklusive Standorte."""
-    parsed = parse_free_text_fuzzy(q)
+    return await parse_query_from_db(q, db)
 
-    # Fallbacks, falls Wörter komplett fehlen
-    category = parsed.detected_category or "electronics"
-    product_type = parsed.detected_product_type or "smartphone"
-    repair_type = parsed.detected_repair_type or "display"
-    district=parsed.detected_district
+
+@router.get("/estimate")
+async def search_and_estimate(
+    q: str = Query(..., min_length=2),
+    district: Optional[str] = Query(None),
+    postal_code: Optional[str] = Query(None),
+    db: AsyncSession = Depends(get_db),
+):
+    parsed = await parse_query_from_db(q, db)
+
+    if not parsed.detected_product_type or not parsed.detected_repair_type:
+        raise HTTPException(
+            status_code=422,
+            detail="We couldn’t identify your repair request. Please specify the item and what is broken (e.g. 'coffee machine pump' or 'smartphone screen').",
+        )
 
     return await calculate_estimation(
-        category=category,
-        product_type=product_type,
-        repair_type=repair_type,
-        district=district,
-        db=db
+        category=parsed.detected_category or "electronics",
+        product_type=parsed.detected_product_type,
+        repair_type=parsed.detected_repair_type,
+        district=district or parsed.detected_district,
+        postal_code=postal_code or parsed.detected_postal_code,
+        db=db,
     )

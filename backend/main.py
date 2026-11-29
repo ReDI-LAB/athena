@@ -13,6 +13,10 @@ from app.scraper.run_all import main as run_scraper_job
 from app.scraper.sync_benchmarks import sync_all_benchmarks
 from app.routes.search import router as search_router
 from app.routes.email import router as email_router
+from app.seed_catalog import seed_catalog_and_districts
+
+from app.database import engine, Base, AsyncSessionLocal  # <-- prüfe, ob deine Session-Factory AsyncSessionLocal oder async_session heißt
+from app.seed_catalog import seed_catalog_and_districts
 
 # Wrapper mit vollständigem Error-Logging für den Scraper
 async def safe_scraper_job():
@@ -30,9 +34,14 @@ scheduler = AsyncIOScheduler()
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. DB-Tabellen sicherstellen
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+
+    # Neue Session für das Seeding öffnen
+    async with AsyncSessionLocal() as db:
+        await seed_catalog_and_districts(db)
+
+    yield
 
     # 2. Benchmarks direkt aus CSV synchronisieren
     try:
