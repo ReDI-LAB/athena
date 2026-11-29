@@ -7,10 +7,13 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.database import get_db
-from app.models import CatalogTerm, MunichDistrict
+from app.models import CatalogTerm, MunichDistrict, RepairCostBenchmark
 from app.routes.estimations import calculate_estimation
 
 router = APIRouter(prefix="/search", tags=["Search"])
+
+_TERMS_CACHE = None
+_DISTRICTS_CACHE = None
 
 
 class ParsedQueryResponse(BaseModel):
@@ -30,11 +33,9 @@ def _match_best_term(text: str, words: list[str], terms: list[CatalogTerm], thre
     for term in terms:
         kw_list = [k.strip().lower() for k in term.keywords.split(",") if k.strip()]
         for kw in kw_list:
-            # Direkter Substring-Treffer (ideal für Mehrwort-Begriffe wie "coffee machine")
             if kw in text:
                 score = 100
             else:
-                # Fuzzy-Match gegen einzelne Wörter des User-Inputs
                 score = max((fuzz.ratio(kw, w) for w in words if len(w) >= 3), default=0)
 
             if score >= threshold and score > best_score:
@@ -45,19 +46,37 @@ def _match_best_term(text: str, words: list[str], terms: list[CatalogTerm], thre
 
 
 async def parse_query_from_db(q: str, db: AsyncSession) -> ParsedQueryResponse:
+    global _TERMS_CACHE, _DISTRICTS_CACHE
+    if _TERMS_CACHE is None:
+        _TERMS_CACHE = (await db.execute(select(CatalogTerm))).scalars().all()
+    if _DISTRICTS_CACHE is None:
+        _DISTRICTS_CACHE = (await db.execute(select(MunichDistrict))).scalars().all()
+
     text = q.strip().lower()
     words = re.findall(r"[a-zäöüß0-9-]+", text)
 
-    all_terms = (await db.execute(select(CatalogTerm))).scalars().all()
-    categories = [t for t in all_terms if t.term_type == "category"]
-    products = [t for t in all_terms if t.term_type == "product_type"]
-    repairs = [t for t in all_terms if t.term_type == "repair_type"]
+    categories = [t for t in _TERMS_CACHE if t.term_type == "category"]
+    products = [t for t in _TERMS_CACHE if t.term_type == "product_type"]
+    repairs = [t for t in _TERMS_CACHE if t.term_type == "repair_type"]
 
     matched_product = _match_best_term(text, words, products, threshold=78)
-    matched_repair = _match_best_term(text, words, repairs, threshold=78)
     matched_category = _match_best_term(text, words, categories, threshold=82)
 
-    # Wenn ein Produkt gefunden wurde, übernehme automatisch dessen Kategorie
+    # Wenn ein Produkt erkannt wurde, schränke die Reparaturtypen auf die gültigen für dieses Produkt ein
+    candidate_repairs = repairs
+    if matched_product:
+        valid_rep_keys = (
+            await db.execute(
+                select(RepairCostBenchmark.repair_type)
+                .where(RepairCostBenchmark.product_type == matched_product.key)
+                .distinct()
+            )
+        ).scalars().all()
+        if valid_rep_keys:
+            candidate_repairs = [r for r in repairs if r.key in valid_rep_keys]
+
+    matched_repair = _match_best_term(text, words, candidate_repairs, threshold=78)
+
     final_category = (
         matched_product.parent_key
         if matched_product and matched_product.parent_key
@@ -68,11 +87,10 @@ async def parse_query_from_db(q: str, db: AsyncSession) -> ParsedQueryResponse:
     plz_match = re.search(r"\b(8[01]\d{3})\b", text)
     detected_plz = plz_match.group(1) if plz_match else None
 
-    # Münchner Stadtteil aus DB erkennen
-    districts = (await db.execute(select(MunichDistrict))).scalars().all()
+    # Münchner Stadtteil aus Cache erkennen
     detected_district = None
     best_dist_score = 0
-    for d in districts:
+    for d in _DISTRICTS_CACHE:
         d_lower = d.name.lower()
         if d_lower in text:
             detected_district = d.name

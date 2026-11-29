@@ -26,7 +26,7 @@ TERM_METADATA = {
     "backpack": ("Backpack / Bag", "Rucksack / Tasche", "backpack,bag,rucksack,tasche"),
 
     # --- REPAIR TYPES ---
-    "display": ("Broken Screen / Display", "Displaybruch / Bildschirm", "display,screen,scrin,glass,glas,bildschirm,riss,cracked,broken"),
+    "display": ("Broken Screen / Display", "Displaybruch / Bildschirm", "display,screen,scrin,glass,glas,bildschirm,riss,cracked"),
     "battery": ("Battery Replacement", "Akku-Tausch", "battery,akku,batterie,lädt nicht,charging"),
     "charging_port": ("Charging Port", "Ladebuchse", "charging port,port,usb,ladebuchse,anschluss,wackelkontakt"),
     "keyboard": ("Keyboard", "Tastatur", "keyboard,keys,tastatur,taste"),
@@ -81,6 +81,7 @@ INITIAL_DISTRICTS = [
 
 
 async def seed_catalog_and_districts(db: AsyncSession):
+    #await db.execute(delete(CatalogTerm))
     existing_term = (await db.execute(select(CatalogTerm).limit(1))).scalar_one_or_none()
     if not existing_term:
         rows = (await db.execute(
