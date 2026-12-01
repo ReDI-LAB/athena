@@ -3,6 +3,11 @@
 import { useEffect, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
 
+type District = {
+  name: string;
+  postal_codes: string[];
+};
+
 type DistrictSelectProps = {
   district: string;
   onDistrictChange: (value: string) => void;
@@ -12,7 +17,7 @@ export default function DistrictSelect({
   district,
   onDistrictChange,
 }: DistrictSelectProps) {
-  const [districts, setDistricts] = useState<string[]>([]);
+  const [districts, setDistricts] = useState<District[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const locationRef = useRef<HTMLDivElement>(null);
 
@@ -26,7 +31,7 @@ export default function DistrictSelect({
           throw new Error("Could not load Munich districts");
         }
 
-        const result: string[] = await response.json();
+        const result: District[] = await response.json();
         setDistricts(result);
       } catch (error) {
         console.error("Failed to load districts:", error);
@@ -54,9 +59,13 @@ export default function DistrictSelect({
     };
   }, []);
 
-  // Filter suggestions based on the user's input.
-  const filteredDistricts = districts.filter((name) =>
-    name.toLowerCase().includes(district.trim().toLowerCase()),
+  // Filter suggestions by district name or postal code.
+  const searchValue = district.trim().toLowerCase();
+
+  const filteredDistricts = districts.filter(
+    (item) =>
+      item.name.toLowerCase().includes(searchValue) ||
+      item.postal_codes.some((code) => code.startsWith(searchValue)),
   );
 
   return (
@@ -90,7 +99,7 @@ export default function DistrictSelect({
               setIsOpen(false);
             }
           }}
-          placeholder="e.g. Maxvorstadt"
+          placeholder="e.g. Maxvorstadt or 80333"
           autoComplete="off"
           className="w-full bg-brand-light rounded-lg pl-10 pr-12 py-3 text-brand-navy"
         />
@@ -131,19 +140,19 @@ export default function DistrictSelect({
 
                 <div className="max-h-52 overflow-y-auto">
                   {filteredDistricts.length > 0 ? (
-                    filteredDistricts.map((name) => (
+                    filteredDistricts.map((item) => (
                       <button
-                        key={name}
+                        key={item.name}
                         type="button"
                         onClick={() => {
-                          onDistrictChange(name);
+                          onDistrictChange(item.name);
                           setIsOpen(false);
                         }}
                         className="flex w-full items-center justify-between rounded-md px-3 py-3 text-left text-sm text-brand-navy hover:bg-brand-light"
                       >
-                        <span className="text-sm font-medium">{name}</span>
+                        <span className="text-sm font-medium">{item.name}</span>
 
-                        {district === name && (
+                        {district === item.name && (
                           <span
                             className="ml-2 text-brand-blue"
                             aria-hidden="true"

@@ -152,13 +152,24 @@ export default function Home() {
       return;
     }
 
+    // Manual location input takes priority over the detected location.
+    const location = (
+      district.trim() ||
+      result?.postal_code ||
+      result?.detected_district ||
+      ""
+    ).trim();
+
+    // Check whether the location is a five-digit postal code.
+    const isPostalCode = /^\d{5}$/.test(location);
+
     // Prepare the search parameters for the backend.
-    // The district selected in "Where?" takes priority over a detected district.
     const trimmedFormData = {
       category: (formData.category || result?.detected_category || "").trim(),
       product_type: (result?.detected_product_type || "").trim(),
       repair_type: (result?.detected_repair_type || "").trim(),
-      district: (district.trim() || result?.detected_district || "").trim(),
+      district: isPostalCode ? "" : location,
+      postal_code: isPostalCode ? location : "",
     };
 
     // The current backend still requires these three fields.
