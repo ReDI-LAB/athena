@@ -1,6 +1,10 @@
 "use client";
 
-import type { Estimation, ParsedSearchQuery } from "../types/estimation";
+import type {
+  Estimation,
+  ParsedSearchQuery,
+  RepairSearchParams,
+} from "../types/estimation";
 import { useState, useRef } from "react";
 
 import EstimationResult from "../components/EstimationResult";
@@ -35,6 +39,9 @@ export default function Home() {
 
   // API response and request status.
   const [data, setData] = useState<Estimation | null>(null);
+  // Store the parameters of the successful repair search.
+  const [successfulSearch, setSuccessfulSearch] =
+    useState<RepairSearchParams | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -59,6 +66,7 @@ export default function Home() {
     setParsedQuery(null);
     setParseError("");
     setData(null);
+    setSuccessfulSearch(null);
     setError("");
 
     setFormData((prev) => ({
@@ -164,7 +172,7 @@ export default function Home() {
     const isPostalCode = /^\d{5}$/.test(location);
 
     // Prepare the search parameters for the backend.
-    const trimmedFormData = {
+    const trimmedFormData: RepairSearchParams = {
       category: (formData.category || result?.detected_category || "").trim(),
       product_type: (result?.detected_product_type || "").trim(),
       repair_type: (result?.detected_repair_type || "").trim(),
@@ -179,6 +187,7 @@ export default function Home() {
       !trimmedFormData.repair_type
     ) {
       setData(null);
+      setSuccessfulSearch(null);
       setError(
         "We couldn't identify your repair request. Try describing what item is broken and what needs fixing, for example: 'My jeans zipper is broken'.",
       );
@@ -189,6 +198,7 @@ export default function Home() {
     setLoading(true);
     setError("");
     setData(null);
+    setSuccessfulSearch(null);
 
     // Track the current request.
     const requestId = searchRequestIdRef.current;
@@ -213,6 +223,8 @@ export default function Home() {
       // Ignore results from outdated requests.
       if (requestId !== searchRequestIdRef.current) return;
 
+      // Store the successful search parameters and estimation result.
+      setSuccessfulSearch(trimmedFormData);
       setData(estimationResult);
     } catch (error) {
       if (requestId !== searchRequestIdRef.current) return;
@@ -269,7 +281,9 @@ export default function Home() {
           </p>
         )}
         {/* Estimation results returned by the backend */}
-        {data !== null && <EstimationResult data={data} />}
+        {data !== null && successfulSearch !== null && (
+          <EstimationResult data={data} searchParams={successfulSearch} />
+        )}
 
         {/* How it works */}
         <section id="how-it-works" className="py-16 text-center">

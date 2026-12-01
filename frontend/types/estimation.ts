@@ -25,3 +25,11 @@ export interface ParsedSearchQuery {
   postal_code: string | null;
   detected_district: string | null;
 };
+
+export type RepairSearchParams = {
+  category: string;
+  product_type: string;
+  repair_type: string;
+  district: string;
+  postal_code: string;
+};
