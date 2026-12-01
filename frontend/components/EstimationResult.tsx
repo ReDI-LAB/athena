@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import type { Estimation } from "../types/estimation";
+import { Info } from "lucide-react";
 
 type EstimationResultProps = {
   data: Estimation;
@@ -39,7 +40,24 @@ export default function EstimationResult({ data }: EstimationResultProps) {
           Select a repair shop to continue.
         </p>
       </div>
+      {/* Show a message when the backend falls back to Munich-wide results. */}
+      {data.fallback_used && locations.length > 0 && (
+        <div
+          role="status"
+          className="mb-6 flex items-start gap-3 rounded-lg border border-brand-blue bg-white p-4 text-brand-navy"
+        >
+          <Info size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
 
+          <div>
+            <p className="text-sm font-semibold">
+              No matching repair options in your selected area.
+            </p>
+            <p className="mt-1 text-sm text-gray-600">
+              Here are alternative repair options across Munich.
+            </p>
+          </div>
+        </div>
+      )}
       {/* Recommended repair shops */}
       {locations.length > 0 ? (
         <>

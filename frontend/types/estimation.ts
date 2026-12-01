@@ -14,6 +14,7 @@ export type Estimation = {
   co2_saved_kg: number | null;
   waste_avoided_kg: number | null;
   recommended_locations: RepairLocation[];
+  fallback_used?: boolean;
 };
 
 export interface ParsedSearchQuery {
