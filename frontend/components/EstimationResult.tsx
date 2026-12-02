@@ -1,13 +1,18 @@
 "use client";
 
 import { useState } from "react";
-import type { Estimation } from "../types/estimation";
+import type { Estimation, RepairSearchParams } from "../types/estimation";
+import { Info } from "lucide-react";
 
 type EstimationResultProps = {
   data: Estimation;
+  searchParams: RepairSearchParams;
 };
 
-export default function EstimationResult({ data }: EstimationResultProps) {
+export default function EstimationResult({
+  data,
+  searchParams,
+}: EstimationResultProps) {
   // Track the selected repair shop and whether all results are visible.
   const [selectedShopId, setSelectedShopId] = useState<number | null>(null);
   const [showAll, setShowAll] = useState(false);
@@ -15,6 +20,10 @@ export default function EstimationResult({ data }: EstimationResultProps) {
   // Email form state
   const [email, setEmail] = useState("");
   const [hasConsent, setHasConsent] = useState(false);
+  // Email sending status
+  const [sendingEmail, setSendingEmail] = useState(false);
+  const [emailSuccess, setEmailSuccess] = useState(false);
+  const [emailError, setEmailError] = useState("");
 
   // Basic email validation
   const isEmailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -22,6 +31,78 @@ export default function EstimationResult({ data }: EstimationResultProps) {
 
   const locations = data.recommended_locations ?? [];
   const visibleLocations = showAll ? locations : locations.slice(0, 3);
+
+  // Send the repair summary for the selected repair shop.
+  async function handleSendEmail() {
+    if (!isFormValid || sendingEmail || emailSuccess) return;
+
+    setEmailError("");
+
+    const selectedShop = locations.find((shop) => shop.id === selectedShopId);
+
+    if (!selectedShop) {
+      setEmailError("Please select a repair shop.");
+      return;
+    }
+
+    // The backend currently requires numeric estimation values.
+    if (
+      data.cost_min_eur == null ||
+      data.cost_max_eur == null ||
+      data.co2_saved_kg == null
+    ) {
+      setEmailError("The repair estimation is incomplete.");
+      return;
+    }
+
+    setSendingEmail(true);
+
+    try {
+      const response = await fetch("/api/email/send-summary", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          recipient_email: email.trim(),
+          category: searchParams.category,
+          product_type: searchParams.product_type,
+          repair_type: searchParams.repair_type,
+          district: searchParams.district || null,
+          estimated_cost_min: data.cost_min_eur,
+          estimated_cost_max: data.cost_max_eur,
+          co2_savings_kg: data.co2_saved_kg,
+          recommended_locations: [
+            {
+              title: selectedShop.title,
+              street: selectedShop.street,
+              postal_code: selectedShop.postal_code,
+              city: selectedShop.city || "München",
+              website: selectedShop.website,
+            },
+          ],
+        }),
+      });
+
+      if (!response.ok) {
+        throw new Error("Could not send the email. Please try again.");
+      }
+
+      const result = await response.json();
+
+      if (result.status !== "sent") {
+        throw new Error("Email delivery could not be confirmed.");
+      }
+
+      setEmailSuccess(true);
+    } catch (error) {
+      setEmailError(
+        error instanceof Error ? error.message : "Something went wrong.",
+      );
+    } finally {
+      setSendingEmail(false);
+    }
+  }
 
   return (
     <section className="mt-10 w-full max-w-5xl">
@@ -39,7 +120,24 @@ export default function EstimationResult({ data }: EstimationResultProps) {
           Select a repair shop to continue.
         </p>
       </div>
+      {/* Show a message when the backend falls back to Munich-wide results. */}
+      {data.fallback_used && locations.length > 0 && (
+        <div
+          role="status"
+          className="mb-6 flex items-start gap-3 rounded-lg border border-brand-blue bg-white p-4 text-brand-navy"
+        >
+          <Info size={20} className="mt-0.5 shrink-0" aria-hidden="true" />
 
+          <div>
+            <p className="text-sm font-semibold">
+              No matching repair options in your selected area.
+            </p>
+            <p className="mt-1 text-sm text-gray-600">
+              Here are alternative repair options across Munich.
+            </p>
+          </div>
+        </div>
+      )}
       {/* Recommended repair shops */}
       {locations.length > 0 ? (
         <>
@@ -95,7 +193,15 @@ export default function EstimationResult({ data }: EstimationResultProps) {
                   {/* Select one repair shop */}
                   <button
                     type="button"
-                    onClick={() => setSelectedShopId(location.id)}
+                    onClick={() => {
+                      if (selectedShopId !== location.id) {
+                        setSelectedShopId(location.id);
+                        setEmailSuccess(false);
+                        setEmailError("");
+                        setHasConsent(false);
+                      }
+                    }}
+                    disabled={sendingEmail}
                     aria-pressed={isSelected}
                     className={`mt-auto w-full rounded-md border px-4 py-3 text-sm font-semibold transition-colors ${
                       isSelected
@@ -211,17 +317,46 @@ export default function EstimationResult({ data }: EstimationResultProps) {
                 </span>
               </label>
 
-              {/* Email sending requires backend integration */}
-              {/* Email sending will be connected to the backend later */}
+              {/* Send the repair summary by email */}
               <button
                 type="button"
-                disabled
-                className={`mt-6 w-full cursor-not-allowed rounded-lg px-4 py-4 text-sm font-bold text-[#08294A] ${
-                  isFormValid ? "bg-[#E88D27]" : "bg-[#E88D27] opacity-50"
-                }`}
+                onClick={handleSendEmail}
+                disabled={!isFormValid || sendingEmail || emailSuccess}
+                className="mt-6 w-full rounded-lg bg-[#E88D27] px-4 py-4 text-sm font-bold text-[#08294A] transition-colors hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
               >
-                Send me the contact details
+                {sendingEmail
+                  ? "Sending email..."
+                  : emailSuccess
+                    ? "Email sent"
+                    : "Send me the contact details"}
               </button>
+
+              {/* Email validation message */}
+              {!isFormValid && !emailSuccess && (
+                <p className="mt-2 text-center text-xs text-gray-500">
+                  Enter a valid email and agree to continue.
+                </p>
+              )}
+
+              {/* Email success message */}
+              {emailSuccess && (
+                <p
+                  role="status"
+                  className="mt-3 text-center text-sm text-green-700"
+                >
+                  Your repair summary has been sent!
+                </p>
+              )}
+
+              {/* Email error message */}
+              {emailError && (
+                <p
+                  role="alert"
+                  className="mt-3 text-center text-sm text-red-600"
+                >
+                  {emailError}
+                </p>
+              )}
 
               <p className="mt-2 text-center text-xs text-gray-500">
                 {isFormValid

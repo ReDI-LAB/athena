@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { X } from "lucide-react";
 
 import CategorySelect from "./CategorySelect";
 import DistrictSelect from "./DistrictSelect";
@@ -58,14 +59,29 @@ export default function RepairSearchForm({
 
             <div className="mx-3 h-px bg-gray-300 sm:mx-0 sm:h-6 sm:w-px" />
 
-            <input
-              id="repair-search"
-              type="text"
-              value={searchText}
-              onChange={(e) => onSearchTextChange(e.target.value)}
-              placeholder="e.g. Broken coffee machine"
-              className="w-full min-w-0 bg-transparent px-3 py-3 text-sm text-brand-navy outline-none sm:w-auto sm:flex-1"
-            />
+            {/* Search input with clear button */}
+            <div className="relative w-full min-w-0 sm:flex-1">
+              <input
+                id="repair-search"
+                type="text"
+                value={searchText}
+                onChange={(e) => onSearchTextChange(e.target.value)}
+                placeholder="e.g. Broken coffee machine"
+                className="w-full min-w-0 bg-transparent px-3 pr-10 py-3 text-sm text-brand-navy outline-none"
+              />
+
+              {searchText && (
+                <button
+                  type="button"
+                  onClick={() => onSearchTextChange("")}
+                  aria-label="Clear search"
+                  title="Clear search"
+                  className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-500 hover:bg-gray-200 hover:text-brand-navy"
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Parser status and error */}
