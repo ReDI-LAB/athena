@@ -78,7 +78,7 @@ export default function DistrictSelect({
     <div>
       <label
         htmlFor="district"
-        className="block mb-2 text-sm font-medium uppercase tracking-widest text-brand-blue"
+        className="mb-2 block text-xs font-medium uppercase tracking-widest text-brand-blue sm:text-sm"
       >
         Where?
       </label>
@@ -107,7 +107,7 @@ export default function DistrictSelect({
           }}
           placeholder="e.g. Maxvorstadt or 80333"
           autoComplete="off"
-          className="w-full bg-brand-light rounded-lg pl-10 pr-12 py-3 text-brand-navy"
+          className="w-full rounded-lg border-[1.8px] border-brand-border bg-brand-light py-3 pl-10 pr-12 text-brand-navy outline-none focus:ring-1 focus:ring-brand-blue sm:border-0 sm:focus:ring-2"
         />
         {/* Clear selected district */}
         {district && (

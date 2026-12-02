@@ -39,9 +39,9 @@ export default function RepairSearchForm({
     <form
       id="search"
       onSubmit={onSubmit}
-      className="w-full max-w-2xl bg-white rounded-xl p-6 shadow-md"
+      className="w-full max-w-2xl rounded-xl bg-white p-4 shadow-md sm:p-6"
     >
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-3 sm:gap-4">
         {/* Category selector and repair description */}
         <div>
           <label
@@ -51,23 +51,22 @@ export default function RepairSearchForm({
             What needs fixing?
           </label>
 
-          <div className="flex flex-col sm:flex-row sm:items-center rounded-lg bg-brand-light focus-within:ring-2 focus-within:ring-brand-blue">
+          <div className="flex flex-col rounded-lg border-[1.8px] border-brand-border bg-brand-light focus-within:ring-1 focus-within:ring-brand-blue sm:flex-row sm:items-center sm:border-0 sm:focus-within:ring-2">
+            {" "}
             <CategorySelect
               category={category}
               onCategoryChange={onCategoryChange}
             />
-
             <div className="mx-3 h-px bg-gray-300 sm:mx-0 sm:h-6 sm:w-px" />
-
             {/* Search input with clear button */}
             <div className="relative w-full min-w-0 sm:flex-1">
-              <input
+              <textarea
                 id="repair-search"
-                type="text"
+                rows={2}
                 value={searchText}
                 onChange={(e) => onSearchTextChange(e.target.value)}
                 placeholder="e.g. Broken coffee machine"
-                className="w-full min-w-0 bg-transparent px-3 pr-10 py-3 text-sm text-brand-navy outline-none"
+                className="block min-h-20 w-full min-w-0 resize-none bg-transparent px-3 py-3 pr-10 text-sm text-brand-navy outline-none sm:h-11 sm:min-h-0"
               />
 
               {searchText && (
@@ -105,8 +104,8 @@ export default function RepairSearchForm({
         />
 
         {/* Optional preferences - not connected to the backend yet */}
-        <div className="mt-4">
-          <p className="mb-3 text-brand-navy">
+        <div className="mt-2 sm:mt-4">
+          <p className="mb-3 text-sm text-brand-navy sm:text-base">
             What matters most?
             <span className="ml-2 text-xs text-gray-500">OPTIONAL</span>
           </p>
@@ -138,7 +137,7 @@ export default function RepairSearchForm({
         <button
           type="submit"
           disabled={loading || parsing}
-          className="w-full bg-brand-orange text-brand-navy font-semibold rounded-lg px-4 py-3 hover:bg-brand-orange-hover disabled:opacity-50"
+          className="w-full rounded-lg bg-brand-orange px-4 py-3 text-sm font-semibold text-brand-navy hover:bg-brand-orange-hover disabled:opacity-50 sm:text-base"
         >
           {loading ? "Loading..." : "Find a repair option"}
         </button>

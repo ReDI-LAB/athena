@@ -246,16 +246,17 @@ export default function Home() {
       {/* Main content */}
       <main className="flex-1 flex flex-col items-center px-4 py-10">
         {/* Introductory text */}
-        <div className="text-center mb-8">
-          <p className="text-sm uppercase tracking-widest text-brand-blue mb-4">
+
+        <div className="mb-6 px-2 text-center sm:mb-8 sm:px-0">
+          <p className="mb-3 text-xs uppercase tracking-widest text-brand-blue sm:mb-4 sm:text-sm">
             München · Reparieren statt Wegwerfen
           </p>
 
-          <h1 className="text-3xl sm:text-4xl lg:text-5xl font-bold text-brand-navy text-center">
+          <h1 className="text-3xl font-bold leading-tight text-brand-navy sm:text-4xl lg:text-5xl">
             Fix your item, don&apos;t ditch it.
           </h1>
 
-          <p className="mt-4 text-brand-blue">
+          <p className="mt-3 text-sm leading-relaxed text-brand-blue sm:mt-4 sm:text-base">
             Tell us what&apos;s broken, we&apos;ll match you with a repair shop
             nearby.
           </p>
