@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { Estimation, RepairSearchParams } from "../types/estimation";
 import { Info } from "lucide-react";
+import { mockRepairShopDetails } from "../mocks/repairShopDetails";
 
 type EstimationResultProps = {
   data: Estimation;
@@ -116,7 +117,7 @@ export default function EstimationResult({
           {locations.length} repair options found
         </h2>
 
-        <p className="mt-2 text-sm text-gray-600">
+        <p className="mt-2 text-sm text-brand-muted">
           Select a repair shop to continue.
         </p>
       </div>
@@ -132,7 +133,7 @@ export default function EstimationResult({
             <p className="text-sm font-semibold">
               No matching repair options in your selected area.
             </p>
-            <p className="mt-1 text-sm text-gray-600">
+            <p className="mt-1 text-sm text-brand-muted">
               Here are alternative repair options across Munich.
             </p>
           </div>
@@ -142,13 +143,16 @@ export default function EstimationResult({
       {locations.length > 0 ? (
         <>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-            {visibleLocations.map((location) => {
+            {visibleLocations.map((location, index) => {
               const isSelected = selectedShopId === location.id;
+
+              const shopDetails =
+                mockRepairShopDetails[index % mockRepairShopDetails.length];
 
               return (
                 <div
                   key={location.id}
-                  className={`relative flex h-full min-h-56 flex-col rounded-xl border-2 bg-white p-5 shadow-sm transition-all ${
+                  className={`relative flex h-full flex-col rounded-lg border-[1.5px] bg-white p-4 shadow-sm transition-all ${
                     isSelected
                       ? "border-brand-blue shadow-md"
                       : "border-transparent hover:border-gray-200"
@@ -162,32 +166,36 @@ export default function EstimationResult({
                   )}
 
                   {/* Shop information */}
-                  <div className="mb-5">
-                    <h3 className="mb-3 font-semibold leading-snug text-brand-navy">
-                      {location.title}
-                    </h3>
+                  <h3 className="mb-1 text-base font-bold leading-snug text-brand-navy">
+                    {location.title}
+                  </h3>
 
-                    {(location.street ||
-                      location.postal_code ||
-                      location.city) && (
-                      <p className="mb-3 text-sm text-gray-600">
-                        {[location.street, location.postal_code, location.city]
-                          .filter(Boolean)
-                          .join(", ")}
-                      </p>
-                    )}
+                  {/* Temporary repair shop details */}
+                  <div className="mb-2 flex flex-col text-sm">
+                    <div className="flex items-center justify-between border-b border-brand-light py-2">
+                      <span className="text-brand-muted">Cost</span>
+                      <span className="font-normal text-brand-navy">
+                        {shopDetails.cost}
+                      </span>
+                    </div>
 
-                    {/* Link to the repair shop website, if available */}
-                    {location.website?.trim().match(/^https?:\/\//i) && (
-                      <a
-                        href={location.website}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-sm font-medium text-brand-blue underline hover:no-underline"
-                      >
-                        Visit website
-                      </a>
-                    )}
+                    <div className="flex items-center justify-between border-b border-brand-light py-2">
+                      <span className="text-brand-muted">Distance</span>
+                      <span className="font-normal text-brand-navy">
+                        {shopDetails.distance}
+                      </span>
+                    </div>
+
+                    <div className="flex items-center justify-between py-2">
+                      <span className="text-brand-muted">Next slot</span>
+                      <span className="font-normal text-brand-navy">
+                        {shopDetails.nextSlot}
+                      </span>
+                    </div>
+
+                    <p className="mb-2 text-xs text-brand-muted">
+                      Illustrative data only
+                    </p>
                   </div>
 
                   {/* Select one repair shop */}
@@ -203,7 +211,7 @@ export default function EstimationResult({
                     }}
                     disabled={sendingEmail}
                     aria-pressed={isSelected}
-                    className={`mt-auto w-full rounded-md border px-4 py-3 text-sm font-semibold transition-colors ${
+                    className={`mt-auto w-full rounded-md border px-4 py-2 text-sm font-boldcolors ${
                       isSelected
                         ? "border-brand-blue bg-brand-blue text-white"
                         : "border-brand-blue bg-white text-brand-blue hover:bg-brand-light"
@@ -231,7 +239,7 @@ export default function EstimationResult({
           )}
         </>
       ) : (
-        <p className="text-center text-sm text-gray-600">
+        <p className="text-center text-sm text-brand-muted">
           No repair locations available yet.
         </p>
       )}
@@ -243,23 +251,43 @@ export default function EstimationResult({
           );
 
           if (!selectedShop) return null;
+          const selectedShopIndex = locations.findIndex(
+            (shop) => shop.id === selectedShopId,
+          );
+
+          const selectedShopDetails =
+            mockRepairShopDetails[
+              selectedShopIndex % mockRepairShopDetails.length
+            ];
 
           return (
-            <div className="mx-auto mt-10 w-full max-w-xl rounded-2xl bg-white p-7 shadow-sm">
+            <div className="mx-auto mt-8 w-full max-w-xl rounded-xl bg-white p-4 shadow-sm sm:mt-10 sm:p-6">
               {/* Selected repair shop */}
-              <div className="mb-5 flex flex-wrap items-center gap-3 rounded-xl bg-gray-100 px-4 py-3">
-                <span className="text-lg text-blue-800">✓</span>
-                <span className="text-sm font-bold text-[#08294A]">
-                  {selectedShop.title}
-                </span>
+              {/* Selected repair shop */}
+              <div className="mb-5 rounded-lg bg-brand-light p-4">
+                <div className="flex items-center gap-2">
+                  <span className="text-brand-blue">✓</span>
+
+                  <span className="text-sm font-bold text-brand-navy">
+                    {selectedShop.title}
+                  </span>
+                </div>
+
+                <p className="mt-2 text-xs text-brand-muted">
+                  {selectedShopDetails.nextSlot} · {selectedShopDetails.cost}
+                </p>
+
+                <p className="mt-1 text-xs text-brand-muted">
+                  Illustrative data only
+                </p>
               </div>
 
               {/* Form heading */}
-              <h3 className="mb-4 text-2xl font-bold leading-tight text-[#08294A]">
+              <h3 className="mb-4 text-2xl font-bold leading-tight text-brand-navy">
                 Almost there — where should we send the details?
               </h3>
 
-              <p className="mb-5 text-sm leading-relaxed text-gray-600">
+              <p className="mb-5 text-sm leading-relaxed text-brand-muted">
                 We&apos;ll email you the address, opening hours and contact for
                 this shop, plus your CO₂ savings once it&apos;s repaired. No
                 account needed.
@@ -268,19 +296,20 @@ export default function EstimationResult({
               {/* Email input */}
               <label
                 htmlFor="contact-email"
-                className="mb-2 block text-xs font-semibold uppercase tracking-[0.15em] text-[#4D829D]"
+                className="mb-2 block text-xs font-semibold uppercase tracking-[0.15em] text-brand-blue"
               >
                 Your Email
               </label>
 
-              <div className="flex items-center gap-3 rounded-lg bg-[#EFF0EE] px-4 py-4">
+              <div className="flex items-center gap-3 rounded-lg bg-brand-light px-4 py-4">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
                   width="21"
                   height="21"
                   viewBox="0 0 24 24"
                   fill="none"
-                  stroke="#075782"
+                  stroke="currentColor"
+                  className="shrink-0 text-brand-blue"
                   strokeWidth="1.8"
                   strokeLinecap="round"
                   strokeLinejoin="round"
@@ -298,17 +327,17 @@ export default function EstimationResult({
                   onChange={(e) => setEmail(e.target.value)}
                   autoComplete="email"
                   aria-invalid={email.length > 0 && !isEmailValid}
-                  className="w-full bg-transparent text-sm text-[#08294A] outline-none placeholder:text-gray-400"
+                  className="w-full bg-transparent text-sm text-brand-navy outline-none placeholder:text-gray-400"
                 />
               </div>
 
               {/* Consent */}
-              <label className="mt-5 flex items-start gap-3 text-xs leading-relaxed text-gray-600">
+              <label className="mt-5 flex items-start gap-3 text-xs leading-relaxed text-brand-muted">
                 <input
                   type="checkbox"
                   checked={hasConsent}
                   onChange={(e) => setHasConsent(e.target.checked)}
-                  className="mt-0.5 h-5 w-5 shrink-0 accent-[#075782]"
+                  className="mt-0.5 h-5 w-5 shrink-0 accent-brand-blue"
                 />
                 <span>
                   I agree to receive this shop&apos;s contact details and one
@@ -322,7 +351,7 @@ export default function EstimationResult({
                 type="button"
                 onClick={handleSendEmail}
                 disabled={!isFormValid || sendingEmail || emailSuccess}
-                className="mt-6 w-full rounded-lg bg-[#E88D27] px-4 py-4 text-sm font-bold text-[#08294A] transition-colors hover:bg-orange-500 disabled:cursor-not-allowed disabled:opacity-50"
+                className="mt-6 w-full rounded-lg bg-brand-orange px-4 py-4 text-sm font-bold text-brand-navy transition-colors hover:bg-brand-orange-hover disabled:cursor-not-allowed disabled:opacity-50"
               >
                 {sendingEmail
                   ? "Sending email..."
@@ -342,7 +371,7 @@ export default function EstimationResult({
               {emailSuccess && (
                 <p
                   role="status"
-                  className="mt-3 text-center text-sm text-green-700"
+                  className="mt-3 text-center text-sm text-brand-green"
                 >
                   Your repair summary has been sent!
                 </p>
@@ -357,12 +386,6 @@ export default function EstimationResult({
                   {emailError}
                 </p>
               )}
-
-              <p className="mt-2 text-center text-xs text-gray-500">
-                {isFormValid
-                  ? "Your form is ready. Email delivery is coming soon."
-                  : "Enter a valid email and agree to continue."}
-              </p>
             </div>
           );
         })()}
@@ -374,7 +397,9 @@ export default function EstimationResult({
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="rounded-lg bg-brand-light p-4">
-            <p className="mb-2 text-sm text-gray-600">Estimated Repair Cost</p>
+            <p className="mb-2 text-sm text-brand-muted">
+              Estimated Repair Cost
+            </p>
             <p className="text-xl font-bold text-brand-navy">
               {data.cost_min_eur != null && data.cost_max_eur != null
                 ? `€${data.cost_min_eur} – €${data.cost_max_eur}`
@@ -383,8 +408,8 @@ export default function EstimationResult({
           </div>
 
           <div className="rounded-lg bg-brand-light p-4">
-            <p className="mb-2 text-sm text-gray-600">CO₂ Saved</p>
-            <p className="text-xl font-semibold text-[#3E6B44]">
+            <p className="mb-2 text-sm text-brand-muted">CO₂ Saved</p>
+            <p className="text-xl font-semibold text-brand-green">
               {data.co2_saved_kg != null
                 ? `${data.co2_saved_kg} kg`
                 : "Not available"}
@@ -392,8 +417,8 @@ export default function EstimationResult({
           </div>
 
           <div className="rounded-lg bg-brand-light p-4">
-            <p className="mb-2 text-sm text-gray-600">Waste Avoided</p>
-            <p className="text-xl font-semibold text-[#3E6B44]">
+            <p className="mb-2 text-sm text-brand-muted">Waste Avoided</p>
+            <p className="text-xl font-semibold text-brand-green">
               {data.waste_avoided_kg != null
                 ? `${data.waste_avoided_kg} kg`
                 : "Not available"}
