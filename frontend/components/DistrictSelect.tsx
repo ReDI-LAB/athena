@@ -31,8 +31,14 @@ export default function DistrictSelect({
           throw new Error("Could not load Munich districts");
         }
 
-        const result: District[] = await response.json();
-        setDistricts(result);
+        const result: (District | string)[] = await response.json();
+
+        // Support both the old and new backend response formats.
+        const normalizedDistricts = result.map((item) =>
+          typeof item === "string" ? { name: item, postal_codes: [] } : item,
+        );
+
+        setDistricts(normalizedDistricts);
       } catch (error) {
         console.error("Failed to load districts:", error);
       }
