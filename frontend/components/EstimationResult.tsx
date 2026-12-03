@@ -48,9 +48,9 @@ export default function EstimationResult({
 
     // The backend currently requires numeric estimation values.
     if (
-      data.cost_min_eur == null ||
-      data.cost_max_eur == null ||
-      data.co2_saved_kg == null
+      data.estimated_cost_min == null ||
+      data.estimated_cost_max == null ||
+      data.co2_savings_kg == null
     ) {
       setEmailError("The repair estimation is incomplete.");
       return;
@@ -69,10 +69,10 @@ export default function EstimationResult({
           category: searchParams.category,
           product_type: searchParams.product_type,
           repair_type: searchParams.repair_type,
-          district: searchParams.district || null,
-          estimated_cost_min: data.cost_min_eur,
-          estimated_cost_max: data.cost_max_eur,
-          co2_savings_kg: data.co2_saved_kg,
+          district: searchParams.district || searchParams.postal_code || null,
+          estimated_cost_min: data.estimated_cost_min,
+          estimated_cost_max: data.estimated_cost_max,
+          co2_savings_kg: data.co2_savings_kg,
           recommended_locations: [
             {
               title: selectedShop.title,
@@ -193,8 +193,9 @@ export default function EstimationResult({
                       </span>
                     </div>
 
-                    <p className="mb-2 text-xs text-brand-muted">
-                      Illustrative data only
+                    <p className="mt-2 mb-3 rounded-md bg-amber-50 px-3 py-2 text-xs font-medium text-amber-800">
+                      Demo values only — cost, distance and availability are not
+                      verified.
                     </p>
                   </div>
 
@@ -211,7 +212,7 @@ export default function EstimationResult({
                     }}
                     disabled={sendingEmail}
                     aria-pressed={isSelected}
-                    className={`mt-auto w-full rounded-md border px-4 py-2 text-sm font-boldcolors ${
+                    className={`mt-auto w-full rounded-md border px-4 py-2 text-sm font-bold transition-colors ${
                       isSelected
                         ? "border-brand-blue bg-brand-blue text-white"
                         : "border-brand-blue bg-white text-brand-blue hover:bg-brand-light"
@@ -262,7 +263,6 @@ export default function EstimationResult({
 
           return (
             <div className="mx-auto mt-8 w-full max-w-xl rounded-xl bg-white p-4 shadow-sm sm:mt-10 sm:p-6">
-              {/* Selected repair shop */}
               {/* Selected repair shop */}
               <div className="mb-5 rounded-lg bg-brand-light p-4">
                 <div className="flex items-center gap-2">
@@ -324,7 +324,11 @@ export default function EstimationResult({
                   type="email"
                   placeholder="you@example.com"
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    setEmailSuccess(false);
+                    setEmailError("");
+                  }}
                   autoComplete="email"
                   aria-invalid={email.length > 0 && !isEmailValid}
                   className="w-full bg-transparent text-sm text-brand-navy outline-none placeholder:text-gray-400"
@@ -401,8 +405,9 @@ export default function EstimationResult({
               Estimated Repair Cost
             </p>
             <p className="text-xl font-bold text-brand-navy">
-              {data.cost_min_eur != null && data.cost_max_eur != null
-                ? `€${data.cost_min_eur} – €${data.cost_max_eur}`
+              {data.estimated_cost_min != null &&
+              data.estimated_cost_max != null
+                ? `€${data.estimated_cost_min} – €${data.estimated_cost_max}`
                 : "Not available"}
             </p>
           </div>
@@ -410,8 +415,8 @@ export default function EstimationResult({
           <div className="rounded-lg bg-brand-light p-4">
             <p className="mb-2 text-sm text-brand-muted">CO₂ Saved</p>
             <p className="text-xl font-semibold text-brand-green">
-              {data.co2_saved_kg != null
-                ? `${data.co2_saved_kg} kg`
+              {data.co2_savings_kg != null
+                ? `${data.co2_savings_kg} kg`
                 : "Not available"}
             </p>
           </div>

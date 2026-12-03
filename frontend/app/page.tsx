@@ -114,7 +114,7 @@ export default function Home() {
         category: prev.category || result.detected_category || "",
         product_type: result.detected_product_type || "",
         repair_type: result.detected_repair_type || "",
-        postal_code: result.postal_code || "",
+        postal_code: result.detected_postal_code || "",
       }));
       return result;
     } catch (error) {
@@ -163,7 +163,7 @@ export default function Home() {
     // Manual location input takes priority over the detected location.
     const location = (
       district.trim() ||
-      result?.postal_code ||
+      result?.detected_postal_code ||
       result?.detected_district ||
       ""
     ).trim();
