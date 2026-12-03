@@ -33,7 +33,7 @@ export default function RepairSearchForm({
   onSubmit,
 }: RepairSearchFormProps) {
   // Preferences are currently UI-only and are not sent to the backend.
-  const [priority, setPriority] = useState("");
+  const [priority, setPriority] = useState("nearest");
 
   return (
     <form
@@ -52,7 +52,6 @@ export default function RepairSearchForm({
           </label>
 
           <div className="flex flex-col rounded-lg border-[1.8px] border-brand-border bg-brand-light focus-within:ring-1 focus-within:ring-brand-blue sm:flex-row sm:items-center sm:border-0 sm:focus-within:ring-2">
-            {" "}
             <CategorySelect
               category={category}
               onCategoryChange={onCategoryChange}
@@ -65,6 +64,16 @@ export default function RepairSearchForm({
                 rows={2}
                 value={searchText}
                 onChange={(e) => onSearchTextChange(e.target.value)}
+                onKeyDown={(e) => {
+                  if (
+                    e.key === "Enter" &&
+                    !e.shiftKey &&
+                    !e.nativeEvent.isComposing
+                  ) {
+                    e.preventDefault();
+                    e.currentTarget.form?.requestSubmit();
+                  }
+                }}
                 placeholder="e.g. Broken coffee machine"
                 className="block min-h-20 w-full min-w-0 resize-none bg-transparent px-3 py-3 pr-10 text-sm text-brand-navy outline-none sm:h-11 sm:min-h-0"
               />
@@ -107,7 +116,9 @@ export default function RepairSearchForm({
         <div className="mt-2 sm:mt-4">
           <p className="mb-3 text-sm text-brand-navy sm:text-base">
             What matters most?
-            <span className="ml-2 text-xs text-gray-500">OPTIONAL</span>
+            <span className="ml-2 rounded bg-brand-light px-2 py-1 text-[10px] font-normal text-brand-muted">
+              OPTIONAL
+            </span>
           </p>
 
           <div className="flex flex-wrap gap-2">
@@ -121,10 +132,10 @@ export default function RepairSearchForm({
                 type="button"
                 onClick={() => setPriority(option.value)}
                 aria-pressed={priority === option.value}
-                className={`rounded-full border px-3 py-2 text-xs transition-colors ${
+                className={`rounded-full border px-4 py-2 text-sm font-normal transition-colors ${
                   priority === option.value
-                    ? "bg-brand-navy text-white border-brand-navy"
-                    : "bg-white text-brand-navy border-gray-200 hover:bg-gray-100"
+                    ? "border-brand-navy bg-brand-navy text-white"
+                    : "border-brand-border bg-white text-brand-navy hover:bg-brand-light"
                 }`}
               >
                 {option.label}

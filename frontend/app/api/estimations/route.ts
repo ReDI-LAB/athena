@@ -1,4 +1,3 @@
-
 export async function POST(request: Request) {
   try {
     const body = await request.json();
@@ -15,7 +14,7 @@ export async function POST(request: Request) {
     url.searchParams.set("product_type", body.product_type);
     url.searchParams.set("repair_type", body.repair_type);
 
-  // Send the selected district or postal code to the backend.
+    // Send the selected district or postal code to the backend.
     if (body.postal_code) {
       url.searchParams.set("postal_code", body.postal_code);
     } else if (body.district) {
@@ -31,7 +30,7 @@ export async function POST(request: Request) {
     if (!response.ok) {
       return Response.json(
         { error: "Backend returned an error" },
-        { status: response.status }
+        { status: response.status },
       );
     }
 
@@ -43,9 +42,6 @@ export async function POST(request: Request) {
   } catch (error) {
     console.error(error);
 
-    return Response.json(
-      { error: "Backend request failed" },
-      { status: 500 }
-    );
+    return Response.json({ error: "Backend request failed" }, { status: 500 });
   }
 }
