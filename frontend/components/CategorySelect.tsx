@@ -2,23 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 
-const categories = [
-  {
-    value: "",
-    label: "All categories",
-    description: "Search everything",
-  },
-  {
-    value: "textiles",
-    label: "Textiles",
-    description: "Clothes, bags, shoes",
-  },
-  {
-    value: "electronics",
-    label: "Electronics",
-    description: "Phones, kitchen appliances, lamps",
-  },
-];
+type BackendCategory = {
+  key: string;
+  label: string;
+  parent_key: string | null;
+};
+
+type CategoryOption = {
+  value: string;
+  label: string;
+  description?: string;
+};
+const categoryDescriptions: Record<string, string> = {
+  textiles: "Clothes, bags, shoes",
+  electronics: "Phones, kitchen appliances, lamps",
+};
 
 type CategorySelectProps = {
   category: string;
@@ -30,7 +28,61 @@ export default function CategorySelect({
   onCategoryChange,
 }: CategorySelectProps) {
   const [isOpen, setIsOpen] = useState(false);
+  const [categories, setCategories] = useState<CategoryOption[]>([
+    {
+      value: "",
+      label: "All categories",
+      description: "Search everything",
+    },
+  ]);
+
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const categoryRef = useRef<HTMLDivElement>(null);
+  // Load categories from the backend.
+  useEffect(() => {
+    async function loadCategories() {
+      try {
+        const response = await fetch("/api/options/categories?lang=en");
+
+        if (!response.ok) {
+          throw new Error("Could not load categories");
+        }
+
+        const result: (BackendCategory | string)[] = await response.json();
+
+        // Support both old and new backend response formats.
+        const normalizedCategories = result.map((item) =>
+          typeof item === "string"
+            ? {
+                value: item,
+                label: item.charAt(0).toUpperCase() + item.slice(1),
+                description: categoryDescriptions[item],
+              }
+            : {
+                value: item.key,
+                label: item.label,
+                description: categoryDescriptions[item.key],
+              },
+        );
+
+        setCategories([
+          {
+            value: "",
+            label: "All categories",
+            description: "Search everything",
+          },
+          ...normalizedCategories,
+        ]);
+      } catch {
+        setError("Could not load categories");
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    loadCategories();
+  }, []);
 
   // Close the dropdown when clicking outside.
   useEffect(() => {
@@ -73,6 +125,17 @@ export default function CategorySelect({
           id="category-options"
           className="absolute left-0 top-full z-20 mt-2 w-64 rounded-lg border border-gray-200 bg-white p-2 shadow-lg"
         >
+          {loading && (
+            <p className="px-3 py-2 text-xs text-gray-500">
+              Loading categories...
+            </p>
+          )}
+
+          {error && (
+            <p role="alert" className="px-3 py-2 text-xs text-red-600">
+              {error}
+            </p>
+          )}
           {categories.map((item) => (
             <button
               key={item.value}
