@@ -1,94 +1,150 @@
+import html
 import os
-import httpx
+import time
+from collections import defaultdict
 from typing import List, Optional
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, EmailStr
+from urllib.parse import urlparse
+
+import httpx
+from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.database import get_db
+from app.models import ProductImpactBenchmark, RepairCostBenchmark, RepairLocation
 
 router = APIRouter(prefix="/email", tags=["Email"])
 
-RESEND_API_KEY = os.getenv("RESEND_API_KEY")
-SENDER_EMAIL = os.getenv("SENDER_EMAIL", "Athena Repair <onboarding@resend.dev>")
+# Einfaches In-Memory Rate-Limiting (max. 5 Mails pro IP und Stunde)
+_RATE_LIMIT_STORE: dict[str, list[float]] = defaultdict(list)
+MAX_EMAILS_PER_HOUR = 5
 
 
-class LocationItem(BaseModel):
-    title: str
-    street: Optional[str] = None
-    postal_code: Optional[str] = None
-    city: str = "München"
-    website: Optional[str] = None
+def _check_rate_limit(client_ip: str):
+    now = time.time()
+    window_start = now - 3600
+    recent = [ts for ts in _RATE_LIMIT_STORE[client_ip] if ts > window_start]
+    if len(recent) >= MAX_EMAILS_PER_HOUR:
+        raise HTTPException(
+            status_code=429,
+            detail="Too many email requests. Please try again later.",
+        )
+    recent.append(now)
+    _RATE_LIMIT_STORE[client_ip] = recent
+
+
+def _safe_http_url(raw_url: Optional[str]) -> Optional[str]:
+    if not raw_url:
+        return None
+    parsed = urlparse(raw_url.strip())
+    if parsed.scheme in ("http", "https") and parsed.netloc:
+        return html.escape(raw_url.strip(), quote=True)
+    return None
 
 
 class SendSummaryRequest(BaseModel):
     recipient_email: EmailStr
-    category: str
-    product_type: str
-    repair_type: str
-    district: Optional[str] = None
-    estimated_cost_min: float
-    estimated_cost_max: float
-    co2_savings_kg: float
-    recommended_locations: List[LocationItem] = []
-
-
-def build_email_html(data: SendSummaryRequest) -> str:
-    locations_html = ""
-    for loc in data.recommended_locations:
-        address = f"{loc.street}, {loc.postal_code} {loc.city}" if loc.street else f"{loc.postal_code or ''} {loc.city}"
-        web_link = f'<br><a href="{loc.website}">Website besuchen</a>' if loc.website else ""
-        locations_html += f"""
-        <li style="margin-bottom: 12px;">
-            <strong>{loc.title}</strong><br>
-            {address}{web_link}
-        </li>
-        """
-
-    if not locations_html:
-        locations_html = "<li>Keine spezifischen Werkstätten in diesem Stadtteil gefunden.</li>"
-
-    return f"""
-    <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; color: #333;">
-        <h2 style="color: #2e7d32;">Deine Reparatur-Übersicht – Athena Repair</h2>
-        <p>Hier sind die Details zu deiner Anfrage ({data.product_type} – {data.repair_type}):</p>
-        
-        <div style="background: #f5f5f5; padding: 15px; border-radius: 8px; margin: 16px 0;">
-            <p style="margin: 4px 0;"><strong>Geschätzte Kosten:</strong> {data.estimated_cost_min:.0f} € – {data.estimated_cost_max:.0f} €</p>
-            <p style="margin: 4px 0;"><strong>CO₂-Ersparnis:</strong> ca. {data.co2_savings_kg:.1f} kg CO₂e</p>
-            {f'<p style="margin: 4px 0;"><strong>Stadtteil:</strong> {data.district}</p>' if data.district else ''}
-        </div>
-
-        <h3>Empfohlene Werkstätten & Initiativen in München:</h3>
-        <ul>
-            {locations_html}
-        </ul>
-        <hr style="border: none; border-top: 1px solid #ddd; margin-top: 24px;">
-        <p style="font-size: 12px; color: #777;">Gesendet von Athena Repair München.</p>
-    </div>
-    """
+    category: str = Field(..., min_length=2, max_length=50)
+    product_type: str = Field(..., min_length=2, max_length=50)
+    repair_type: str = Field(..., min_length=2, max_length=50)
+    district: Optional[str] = Field(None, max_length=100)
+    location_ids: List[int] = Field(default_factory=list, max_length=10)
 
 
 @router.post("/send-summary")
-async def send_repair_summary(payload: SendSummaryRequest):
-    if not RESEND_API_KEY:
-        raise HTTPException(status_code=500, detail="E-Mail-Service ist nicht konfiguriert (RESEND_API_KEY fehlt).")
+async def send_repair_summary(
+    payload: SendSummaryRequest,
+    request: Request,
+    db: AsyncSession = Depends(get_db),
+):
+    client_ip = request.client.host if request.client else "unknown"
+    _check_rate_limit(client_ip)
 
-    html_content = build_email_html(payload)
+    cat_clean = payload.category.strip().lower()
+    prod_clean = payload.product_type.strip().lower()
+    rep_clean = payload.repair_type.strip().lower()
 
-    async with httpx.AsyncClient(timeout=15.0) as client:
-        response = await client.post(
+    # 1. Vertrauenswürdige Kosten & CO2-Daten direkt aus der DB laden (nicht vom Frontend übernehmen!)
+    cost_row = (
+        await db.execute(
+            select(RepairCostBenchmark).where(
+                RepairCostBenchmark.category == cat_clean,
+                RepairCostBenchmark.product_type == prod_clean,
+                RepairCostBenchmark.repair_type == rep_clean,
+            )
+        )
+    ).scalars().first()
+
+    if not cost_row:
+        raise HTTPException(status_code=404, detail="Repair benchmark not found.")
+
+    impact_row = (
+        await db.execute(
+            select(ProductImpactBenchmark).where(
+                ProductImpactBenchmark.category == cat_clean,
+                ProductImpactBenchmark.product_type == prod_clean,
+            )
+        )
+    ).scalars().first()
+    co2_savings = round(impact_row.co2e_kg * 0.8, 1) if impact_row else 25.0
+
+    # 2. Vertrauenswürdige Werkstätten anhand der IDs aus der DB laden
+    locations = []
+    if payload.location_ids:
+        locations = (
+            await db.execute(
+                select(RepairLocation).where(RepairLocation.id.in_(payload.location_ids[:10]))
+            )
+        ).scalars().all()
+
+    # 3. Alle Textwerte sauber HTML-escapen & URLs auf http(s) prüfen
+    safe_product = html.escape(prod_clean.replace("_", " ").title())
+    safe_repair = html.escape(rep_clean.replace("_", " ").title())
+    safe_district = html.escape(payload.district.strip()) if payload.district else "München"
+
+    shops_html = ""
+    for loc in locations:
+        safe_title = html.escape(loc.title or "")
+        safe_street = html.escape(loc.street) if getattr(loc, "street", None) else ""
+        safe_plz = html.escape(loc.postal_code or "")
+        safe_city = html.escape(getattr(loc, "city", None) or "München")
+        safe_url = _safe_http_url(getattr(loc, "website", None))
+
+        address_line = f"{safe_street}, {safe_plz} {safe_city}".strip(", ")
+        link_html = f' – <a href="{safe_url}">Website</a>' if safe_url else ""
+        shops_html += f"<li><strong>{safe_title}</strong> ({address_line}){link_html}</li>"
+
+    if not shops_html:
+        shops_html = "<li>No specific repair locations selected.</li>"
+
+    html_body = f"""
+    <h2>Athena Repair Summary</h2>
+    <p><strong>Item:</strong> {safe_product} ({safe_repair})</p>
+    <p><strong>Area:</strong> {safe_district}</p>
+    <p><strong>Estimated Repair Cost:</strong> {cost_row.cost_min} – {cost_row.cost_max} EUR</p>
+    <p><strong>Estimated CO₂ Savings:</strong> {co2_savings} kg</p>
+    <h3>Recommended Repair Locations</h3>
+    <ul>{shops_html}</ul>
+    """
+
+    resend_api_key = os.getenv("RESEND_API_KEY")
+    if not resend_api_key:
+        raise HTTPException(status_code=500, detail="Email service not configured.")
+
+    async with httpx.AsyncClient(timeout=10.0) as client:
+        resp = await client.post(
             "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {RESEND_API_KEY}",
-                "Content-Type": "application/json",
-            },
+            headers={"Authorization": f"Bearer {resend_api_key}"},
             json={
-                "from": SENDER_EMAIL,
-                "to": [payload.recipient_email],
-                "subject": f"Deine Reparatur-Infos: {payload.product_type} ({payload.repair_type})",
-                "html": html_content,
+                "from": "Athena Repair <onboarding@resend.dev>",
+                "to": [str(payload.recipient_email)],
+                "subject": f"Athena Repair Summary: {safe_product}",
+                "html": html_body,
             },
         )
 
-    if response.status_code >= 400:
-        raise HTTPException(status_code=502, detail=f"E-Mail-Versand fehlgeschlagen: {response.text}")
+    if resp.status_code >= 400:
+        raise HTTPException(status_code=502, detail="Email provider rejected the request.")
 
-    return {"status": "sent", "recipient": payload.recipient_email}
+    return {"status": "sent", "recipient": str(payload.recipient_email)}
