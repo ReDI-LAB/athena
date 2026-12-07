@@ -50,7 +50,9 @@ export async function POST(request: Request) {
     }
     // Validate repair information.
     if (
-      !["electronics", "textiles"].includes(body.category) ||
+      typeof body.category !== "string" ||
+      !body.category.trim() ||
+      body.category.length > 100 ||
       typeof body.product_type !== "string" ||
       !body.product_type.trim() ||
       body.product_type.length > 100 ||
@@ -63,17 +65,18 @@ export async function POST(request: Request) {
         { status: 400 },
       );
     }
-    // Validate estimation values.
+
+    // Validate selected repair shop IDs.
     if (
-      !Number.isFinite(body.estimated_cost_min) ||
-      !Number.isFinite(body.estimated_cost_max) ||
-      !Number.isFinite(body.co2_savings_kg) ||
-      body.estimated_cost_min < 0 ||
-      body.estimated_cost_max < body.estimated_cost_min ||
-      body.co2_savings_kg < 0
+      !Array.isArray(body.location_ids) ||
+      body.location_ids.length === 0 ||
+      body.location_ids.length > 10 ||
+      !body.location_ids.every(
+        (id: number) => Number.isSafeInteger(id) && id > 0,
+      )
     ) {
       return Response.json(
-        { error: "Invalid estimation values" },
+        { error: "Please select between 1 and 10 valid repair shops" },
         { status: 400 },
       );
     }
@@ -91,10 +94,7 @@ export async function POST(request: Request) {
         product_type: body.product_type,
         repair_type: body.repair_type,
         district: body.district,
-        estimated_cost_min: body.estimated_cost_min,
-        estimated_cost_max: body.estimated_cost_max,
-        co2_savings_kg: body.co2_savings_kg,
-        recommended_locations: body.recommended_locations,
+        location_ids: body.location_ids,
       }),
       cache: "no-store",
     });

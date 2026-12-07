@@ -46,16 +46,6 @@ export default function EstimationResult({
       return;
     }
 
-    // The backend currently requires numeric estimation values.
-    if (
-      data.estimated_cost_min == null ||
-      data.estimated_cost_max == null ||
-      data.co2_savings_kg == null
-    ) {
-      setEmailError("The repair estimation is incomplete.");
-      return;
-    }
-
     setSendingEmail(true);
 
     try {
@@ -70,18 +60,7 @@ export default function EstimationResult({
           product_type: searchParams.product_type,
           repair_type: searchParams.repair_type,
           district: searchParams.district || searchParams.postal_code || null,
-          estimated_cost_min: data.estimated_cost_min,
-          estimated_cost_max: data.estimated_cost_max,
-          co2_savings_kg: data.co2_savings_kg,
-          recommended_locations: [
-            {
-              title: selectedShop.title,
-              street: selectedShop.street,
-              postal_code: selectedShop.postal_code,
-              city: selectedShop.city || "München",
-              website: selectedShop.website,
-            },
-          ],
+          location_ids: [selectedShop.id],
         }),
       });
 
