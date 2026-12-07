@@ -70,13 +70,13 @@ export async function POST(request: Request) {
     if (
       !Array.isArray(body.location_ids) ||
       body.location_ids.length === 0 ||
+      body.location_ids.length > 10 ||
       !body.location_ids.every(
-        (id: unknown) =>
-          typeof id === "number" && Number.isSafeInteger(id) && id > 0,
+        (id: number) => Number.isSafeInteger(id) && id > 0,
       )
     ) {
       return Response.json(
-        { error: "Invalid repair shop IDs" },
+        { error: "Please select between 1 and 10 valid repair shops" },
         { status: 400 },
       );
     }
