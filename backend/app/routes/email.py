@@ -1,3 +1,4 @@
+import hmac
 import html
 import os
 import time
@@ -16,22 +17,21 @@ from app.models import ProductImpactBenchmark, RepairCostBenchmark, RepairLocati
 
 router = APIRouter(prefix="/email", tags=["Email"])
 
-# Einfaches In-Memory Rate-Limiting (max. 5 Mails pro IP und Stunde)
 _RATE_LIMIT_STORE: dict[str, list[float]] = defaultdict(list)
 MAX_EMAILS_PER_HOUR = 5
 
 
-def _check_rate_limit(client_ip: str):
+def _check_rate_limit(client_key: str):
     now = time.time()
     window_start = now - 3600
-    recent = [ts for ts in _RATE_LIMIT_STORE[client_ip] if ts > window_start]
+    recent = [ts for ts in _RATE_LIMIT_STORE[client_key] if ts > window_start]
     if len(recent) >= MAX_EMAILS_PER_HOUR:
         raise HTTPException(
             status_code=429,
             detail="Too many email requests. Please try again later.",
         )
     recent.append(now)
-    _RATE_LIMIT_STORE[client_ip] = recent
+    _RATE_LIMIT_STORE[client_key] = recent
 
 
 def _safe_http_url(raw_url: Optional[str]) -> Optional[str]:
@@ -58,14 +58,28 @@ async def send_repair_summary(
     request: Request,
     db: AsyncSession = Depends(get_db),
 ):
-    client_ip = request.client.host if request.client else "unknown"
+    # 1. Shared-Secret-Prüfung (wenn PROXY_SHARED_SECRET gesetzt ist)
+    expected_secret = os.getenv("PROXY_SHARED_SECRET")
+    provided_secret = request.headers.get("X-Proxy-Secret", "")
+    is_trusted_proxy = bool(expected_secret) and hmac.compare_digest(provided_secret, expected_secret)
+
+    if expected_secret and not is_trusted_proxy:
+        raise HTTPException(status_code=403, detail="Unauthorized proxy request.")
+
+    # 2. Besucher-IP nur aus Header übernehmen, wenn der Request vom authentifizierten Proxy kommt
+    forwarded_ip = request.headers.get("X-Forwarded-Visitor-IP", "").strip()
+    if is_trusted_proxy and forwarded_ip:
+        client_ip = forwarded_ip.split(",")[0].strip()
+    else:
+        client_ip = request.client.host if request.client else "unknown"
+
     _check_rate_limit(client_ip)
 
     cat_clean = payload.category.strip().lower()
     prod_clean = payload.product_type.strip().lower()
     rep_clean = payload.repair_type.strip().lower()
 
-    # 1. Vertrauenswürdige Kosten & CO2-Daten direkt aus der DB laden (nicht vom Frontend übernehmen!)
+    # 3. Vertrauenswürdige Kosten- & CO2-Daten aus DB laden
     cost_row = (
         await db.execute(
             select(RepairCostBenchmark).where(
@@ -89,16 +103,22 @@ async def send_repair_summary(
     ).scalars().first()
     co2_savings = round(impact_row.co2e_kg * 0.8, 1) if impact_row else 25.0
 
-    # 2. Vertrauenswürdige Werkstätten anhand der IDs aus der DB laden
+    # 4. Werkstätten laden & prüfen, ob alle angefragten IDs existieren (sonst 404)
     locations = []
-    if payload.location_ids:
+    unique_ids = list(dict.fromkeys(payload.location_ids[:10]))
+    if unique_ids:
         locations = (
             await db.execute(
-                select(RepairLocation).where(RepairLocation.id.in_(payload.location_ids[:10]))
+                select(RepairLocation).where(RepairLocation.id.in_(unique_ids))
             )
         ).scalars().all()
+        if len(locations) != len(unique_ids):
+            raise HTTPException(
+                status_code=404,
+                detail="One or more requested repair location IDs were not found.",
+            )
 
-    # 3. Alle Textwerte sauber HTML-escapen & URLs auf http(s) prüfen
+    # 5. HTML sicher zusammenbauen 
     safe_product = html.escape(prod_clean.replace("_", " ").title())
     safe_repair = html.escape(rep_clean.replace("_", " ").title())
     safe_district = html.escape(payload.district.strip()) if payload.district else "München"
