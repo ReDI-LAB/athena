@@ -2,6 +2,8 @@
 
 import { useState } from "react";
 import { X } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
+import { translations } from "../i18n/translations";
 
 import CategorySelect from "./CategorySelect";
 import DistrictSelect from "./DistrictSelect";
@@ -34,6 +36,8 @@ export default function RepairSearchForm({
 }: RepairSearchFormProps) {
   // Preferences are currently UI-only and are not sent to the backend.
   const [priority, setPriority] = useState("nearest");
+  const { language } = useLanguage();
+  const t = translations[language].search;
 
   return (
     <form
@@ -48,7 +52,7 @@ export default function RepairSearchForm({
             htmlFor="repair-search"
             className="block mb-2 text-xs font-medium uppercase tracking-widest text-brand-blue"
           >
-            What needs fixing?
+            {t.label}
           </label>
 
           <div className="flex flex-col rounded-lg border-[1.8px] border-brand-border bg-brand-light focus-within:ring-1 focus-within:ring-brand-blue sm:flex-row sm:items-center sm:border-0 sm:focus-within:ring-2">
@@ -74,7 +78,7 @@ export default function RepairSearchForm({
                     e.currentTarget.form?.requestSubmit();
                   }
                 }}
-                placeholder="e.g. Broken coffee machine"
+                placeholder={t.placeholder}
                 className="block min-h-20 w-full min-w-0 resize-none bg-transparent px-3 py-3 pr-10 text-sm text-brand-navy outline-none sm:h-11 sm:min-h-0"
               />
 
@@ -82,8 +86,8 @@ export default function RepairSearchForm({
                 <button
                   type="button"
                   onClick={() => onSearchTextChange("")}
-                  aria-label="Clear search"
-                  title="Clear search"
+                  aria-label={t.clearSearch}
+                  title={t.clearSearch}
                   className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-1 text-gray-500 hover:bg-gray-200 hover:text-brand-navy"
                 >
                   <X size={18} aria-hidden="true" />
@@ -95,7 +99,7 @@ export default function RepairSearchForm({
           {/* Parser status and error */}
           {parsing && (
             <p role="status" className="mt-2 text-sm text-brand-blue">
-              Analyzing your repair request...
+              {t.analyzing}
             </p>
           )}
 
@@ -115,17 +119,17 @@ export default function RepairSearchForm({
         {/* Optional preferences - not connected to the backend yet */}
         <div className="mt-2 sm:mt-4">
           <p className="mb-3 text-sm text-brand-navy sm:text-base">
-            What matters most?
+            {t.preferences}
             <span className="ml-2 rounded bg-brand-light px-2 py-1 text-[10px] font-normal text-brand-muted">
-              OPTIONAL
+              {t.optional}
             </span>
           </p>
 
           <div className="flex flex-wrap gap-2">
             {[
-              { value: "nearest", label: "Nearest to me" },
-              { value: "soonest", label: "Soonest available" },
-              { value: "lowest_cost", label: "Lowest cost" },
+              { value: "nearest", label: t.nearest },
+              { value: "soonest", label: t.soonest },
+              { value: "lowest_cost", label: t.lowestCost },
             ].map((option) => (
               <button
                 key={option.value}
@@ -150,12 +154,10 @@ export default function RepairSearchForm({
           disabled={loading || parsing}
           className="w-full rounded-lg bg-brand-orange px-4 py-3 text-sm font-semibold text-brand-navy hover:bg-brand-orange-hover disabled:opacity-50 sm:text-base"
         >
-          {loading ? "Loading..." : "Find a repair option"}
+          {loading ? t.loading : t.submit}
         </button>
 
-        <p className="text-center text-xs text-gray-500">
-          No account needed · Matches shown instantly
-        </p>
+        <p className="text-center text-xs text-gray-500">{t.footerNote}</p>
       </div>
     </form>
   );
