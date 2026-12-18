@@ -10,12 +10,14 @@ export default function Header() {
   return (
     <header className="w-full border-b border-gray-200 bg-white">
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-4 py-4 sm:px-6">
-        {/* Athena brand */}
-        <Link
-          href="/"
-          className="text-xl font-bold text-brand-navy sm:text-2xl"
-        >
-          athena<span className="text-brand-orange">.</span>
+        {/* Brand */}
+        <Link href="/" className="flex h-10 w-fit items-center gap-2.25 py-2">
+          <span className="text-[10px] font-extrabold leading-none tracking-normal text-brand-navy">
+            Logo
+          </span>
+          <span className="text-[19px] font-bold leading-none tracking-normal text-brand-navy">
+            Brand name
+          </span>
         </Link>
 
         {/* Desktop navigation */}
