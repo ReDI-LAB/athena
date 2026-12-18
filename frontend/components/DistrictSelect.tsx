@@ -2,6 +2,8 @@
 
 import { useEffect, useRef, useState } from "react";
 import { MapPin, X } from "lucide-react";
+import { useLanguage } from "../context/LanguageContext";
+import { translations } from "../i18n/translations";
 
 type District = {
   name: string;
@@ -17,6 +19,8 @@ export default function DistrictSelect({
   district,
   onDistrictChange,
 }: DistrictSelectProps) {
+  const { language } = useLanguage();
+  const t = translations[language].districts;
   const [districts, setDistricts] = useState<District[]>([]);
   const [isOpen, setIsOpen] = useState(false);
   const locationRef = useRef<HTMLDivElement>(null);
@@ -80,7 +84,7 @@ export default function DistrictSelect({
         htmlFor="district"
         className="mb-2 block text-xs font-medium uppercase tracking-widest text-brand-blue sm:text-sm"
       >
-        Where?
+        {t.label}
       </label>
 
       <div ref={locationRef} className="relative z-10">
@@ -105,7 +109,7 @@ export default function DistrictSelect({
               setIsOpen(false);
             }
           }}
-          placeholder="e.g. Maxvorstadt or 80333"
+          placeholder={t.placeholder}
           autoComplete="off"
           className="w-full rounded-lg border-[1.8px] border-brand-border bg-brand-light py-3 pl-10 pr-12 text-brand-navy outline-none focus:ring-1 focus:ring-brand-blue sm:border-0 sm:focus:ring-2"
         />
@@ -117,7 +121,7 @@ export default function DistrictSelect({
               onDistrictChange("");
               setIsOpen(false);
             }}
-            aria-label="Clear district"
+            aria-label={t.clearDistrict}
             title="Clear district"
             className="absolute right-3 top-6 -translate-y-1/2 rounded-full p-1 text-gray-500 hover:bg-gray-200 hover:text-brand-navy"
           >
@@ -133,7 +137,7 @@ export default function DistrictSelect({
               className="flex w-full items-center gap-3 rounded-md px-3 py-3 text-left text-sm font-semibold text-brand-blue disabled:cursor-not-allowed"
             >
               <MapPin size={18} aria-hidden="true" />
-              Use my current location
+              {t.currentLocation}
             </button>
 
             {district.trim().length >= 2 && (
@@ -141,7 +145,7 @@ export default function DistrictSelect({
                 <div className="my-2 border-t border-gray-200" />
 
                 <p className="px-3 mt-2 mb-2 text-xs font-semibold uppercase tracking-widest text-gray-500">
-                  Districts
+                  {t.districtList}
                 </p>
 
                 <div className="max-h-52 overflow-y-auto">
@@ -170,7 +174,7 @@ export default function DistrictSelect({
                     ))
                   ) : (
                     <p className="px-3 py-3 text-sm text-gray-500">
-                      No districts found
+                      {t.noResults}
                     </p>
                   )}
                 </div>

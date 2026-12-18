@@ -3,9 +3,14 @@
 import Link from "next/link";
 import { useState } from "react";
 import { Menu, X } from "lucide-react";
+import LanguageSwitcher from "./LanguageSwitcher";
+import { useLanguage } from "../context/LanguageContext";
+import { translations } from "../i18n/translations";
 
 export default function Header() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const { language } = useLanguage();
+  const t = translations[language].header;
 
   return (
     <header className="w-full border-b border-gray-200 bg-white">
@@ -18,34 +23,39 @@ export default function Header() {
           athena<span className="text-brand-orange">.</span>
         </Link>
 
-        {/* Desktop navigation */}
-        <div className="hidden items-center gap-12 sm:flex">
-          <a
-            href="#search"
-            className="whitespace-nowrap text-lg font-bold text-black"
-          >
-            Find a repair
-          </a>
+        {/* Navigation and language switcher */}
+        <div className="flex items-center gap-2 sm:gap-8">
+          {/* Desktop navigation */}
+          <div className="hidden items-center gap-8 sm:flex">
+            <a
+              href="#search"
+              className="whitespace-nowrap text-lg font-bold text-black"
+            >
+              {t.findRepair}
+            </a>
 
-          <a
-            href="#how-it-works"
-            className="whitespace-nowrap text-lg font-normal text-black"
+            <a
+              href="#how-it-works"
+              className="whitespace-nowrap text-lg font-normal text-black"
+            >
+              {t.howItWorks}
+            </a>
+          </div>
+
+          <LanguageSwitcher />
+
+          {/* Mobile menu button */}
+          <button
+            type="button"
+            onClick={() => setIsMenuOpen((prev) => !prev)}
+            className="flex items-center justify-center p-2 text-brand-navy sm:hidden"
+            aria-label={isMenuOpen ? t.closeMenu : t.openMenu}
+            aria-expanded={isMenuOpen}
+            aria-controls="mobile-navigation"
           >
-            How it works
-          </a>
+            {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
+          </button>
         </div>
-
-        {/* Mobile menu button */}
-        <button
-          type="button"
-          onClick={() => setIsMenuOpen((prev) => !prev)}
-          className="flex items-center justify-center p-2 text-brand-navy sm:hidden"
-          aria-label={isMenuOpen ? "Close menu" : "Open menu"}
-          aria-expanded={isMenuOpen}
-          aria-controls="mobile-navigation"
-        >
-          {isMenuOpen ? <X size={24} /> : <Menu size={24} />}
-        </button>
       </nav>
 
       {/* Mobile navigation */}

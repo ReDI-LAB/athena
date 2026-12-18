@@ -6,11 +6,15 @@ import type {
   RepairSearchParams,
 } from "../types/estimation";
 import { useState, useRef } from "react";
+import { useLanguage } from "../context/LanguageContext";
+import { translations } from "../i18n/translations";
 
 import EstimationResult from "../components/EstimationResult";
 import RepairSearchForm from "../components/RepairSearchForm";
 import Header from "../components/Header";
 import Footer from "../components/Footer";
+
+type ErrorKey = keyof typeof translations.en.errors;
 
 export default function Home() {
   // Values required by the estimation API; product and repair type remain hidden.
@@ -33,7 +37,7 @@ export default function Home() {
     null,
   );
   const [parsing, setParsing] = useState(false);
-  const [parseError, setParseError] = useState("");
+  const [parseError, setParseError] = useState<ErrorKey | "">("");
 
   const [district, setDistrict] = useState("");
 
@@ -43,7 +47,7 @@ export default function Home() {
   const [successfulSearch, setSuccessfulSearch] =
     useState<RepairSearchParams | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<ErrorKey | "">("");
 
   // Update a field while keeping the other form values unchanged.
   function updateField(name: string, value: string) {
@@ -126,7 +130,7 @@ export default function Home() {
       }
 
       console.error(error);
-      setParseError("Could not analyze your search. Please try again.");
+      setParseError("parseFailed");
       return null;
     } finally {
       if (
@@ -188,9 +192,7 @@ export default function Home() {
     ) {
       setData(null);
       setSuccessfulSearch(null);
-      setError(
-        "We couldn't identify your repair request. Try describing what item is broken and what needs fixing, for example: 'My jeans zipper is broken'.",
-      );
+      setError("incompleteSearch");
       return;
     }
 
@@ -230,13 +232,18 @@ export default function Home() {
       if (requestId !== searchRequestIdRef.current) return;
 
       // Display an error if the request fails.
-      setError(error instanceof Error ? error.message : "Something went wrong");
+      console.error(error);
+      setError(error instanceof Error ? "requestFailed" : "unexpectedError");
     } finally {
       if (requestId === searchRequestIdRef.current) {
         setLoading(false);
       }
     }
   }
+  const { language } = useLanguage();
+  const t = translations[language].hero;
+  const errorMessages = translations[language].errors;
+  const howItWorks = translations[language].howItWorks;
 
   return (
     <div className="min-h-screen flex flex-col bg-brand-light text-brand-navy">
@@ -246,19 +253,17 @@ export default function Home() {
       {/* Main content */}
       <main className="flex-1 flex flex-col items-center px-4 py-10">
         {/* Introductory text */}
-
         <div className="mb-6 px-2 text-center sm:mb-8 sm:px-0">
           <p className="mb-3 text-xs uppercase tracking-widest text-brand-blue sm:mb-4 sm:text-sm">
-            München · Reparieren statt Wegwerfen
+            {t.eyebrow}
           </p>
 
           <h1 className="text-3xl font-bold leading-tight text-brand-navy sm:text-4xl lg:text-5xl">
-            Fix your item, don&apos;t ditch it.
+            {t.title}
           </h1>
 
           <p className="mt-3 text-sm leading-relaxed text-brand-blue sm:mt-4 sm:text-base">
-            Tell us what&apos;s broken, we&apos;ll match you with a repair shop
-            nearby.
+            {t.description}
           </p>
         </div>
 
@@ -268,7 +273,7 @@ export default function Home() {
           searchText={searchText}
           district={district}
           parsing={parsing}
-          parseError={parseError}
+          parseError={parseError ? errorMessages[parseError] : ""}
           loading={loading}
           onCategoryChange={(value) => updateField("category", value)}
           onSearchTextChange={handleSearchTextChange}
@@ -278,7 +283,7 @@ export default function Home() {
         {/* Request error message */}
         {error && (
           <p role="alert" className="mt-6 text-red-600">
-            {error}
+            {errorMessages[error]}
           </p>
         )}
         {/* Estimation results returned by the backend */}
@@ -288,10 +293,8 @@ export default function Home() {
 
         {/* How it works */}
         <section id="how-it-works" className="py-16 text-center">
-          <h2 className="text-2xl font-semibold">How it works</h2>
-          <p className="mt-4 text-gray-600">
-            Coming soon! We&apos;re working on this section.
-          </p>
+          <h2 className="text-2xl font-semibold">{howItWorks.title}</h2>
+          <p className="mt-4 text-gray-600">{howItWorks.description}</p>
         </section>
       </main>
 
