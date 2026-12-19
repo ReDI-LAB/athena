@@ -31,3 +31,4 @@ electronics,vacuum_cleaner,cable,25.0,50.0
 electronics,hair_dryer,cable,15.0,35.0
 electronics,hair_dryer,switch,15.0,30.0
 electronics,toaster,heating_element,20.0,40.0
+electronics,coffee_machine,heating_element,70.0,130.0
